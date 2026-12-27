@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A Sunflower for Jenely</title>
+<style>
+  body{margin:0;min-height:100vh;background:linear-gradient(#bfe6ff,#fff6d5);font-family:Georgia,serif;text-align:center;color:#4a3000;padding:20px;box-sizing:border-box}
+  h1{margin:8px 0;font-size:2.6rem;overflow-wrap:anywhere}
+  #msg{font-size:1.2rem;max-width:480px;margin:0 auto 12px;white-space:pre-wrap;overflow-wrap:anywhere}
+  svg{width:min(320px,80vw);height:auto}
+  .sway{transform-origin:150px 420px;animation:sway 4s ease-in-out infinite}
+  @keyframes sway{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
+  .panel{background:#fff;border-radius:16px;max-width:420px;margin:16px auto;padding:16px;box-shadow:0 4px 14px #0002;text-align:left}
+  label{display:block;margin:8px 0 4px;font-weight:bold}
+  input,textarea{width:100%;box-sizing:border-box;padding:8px;font:inherit;border:1px solid #d9b650;border-radius:8px}
+  button{margin-top:12px;width:100%;padding:12px;font:inherit;font-weight:bold;background:#ffc400;border:0;border-radius:24px;cursor:pointer}
+  body{transition:background .8s,color .8s;overflow-x:hidden}
+  body.night{background:linear-gradient(#0b1437,#3a2d6b);color:#ffe9a8}
+  .panel{color:#4a3000}
+  #flower{cursor:pointer;touch-action:manipulation}
+  #bloom{transform-origin:150px 140px;transform:scale(.3) rotate(-90deg);transition:transform 1.4s cubic-bezier(.3,1.5,.5,1)}
+  .open #bloom{transform:none}
+  #hint{font-weight:bold;animation:pulse 1.5s infinite}
+  @keyframes pulse{50%{opacity:.4}}
+  #note{min-height:1.5em;font-size:1.15rem;font-style:italic}
+  .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+  .row button{width:auto;padding:10px 18px}
+  .fx{position:fixed;pointer-events:none;font-size:24px;z-index:5}
+  #bee{left:0;top:0;transition:transform 1.2s ease-in-out}
+  body{padding-bottom:230px;position:relative}
+  #field{position:fixed;left:0;right:0;bottom:0;height:230px;pointer-events:none;z-index:-1}
+  .mini{position:absolute;pointer-events:none;transform-origin:50% 100%;overflow:visible}
+  .planted{z-index:4;transform-origin:50% 50%}
+  #cover{position:fixed;inset:0;z-index:20;background:linear-gradient(#ffe27a,#ffb703);display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;border:0;width:100%;font:inherit;color:#4a3000}
+  #cover span{font-size:6rem;animation:pulse 1.5s infinite}
+  #count{font-weight:bold;background:#fff;color:#4a3000;border-radius:20px;padding:8px 14px;display:inline-block}
+  #msg,.panel label,.panel input,.panel textarea,#play,#spotErr{display:none}
+</style>
+</head>
+<body>
+<button id="cover"><span>💌</span><b id="coverText"></b><small>Tap to open</small></button>
+<div id="field"></div>
+
+<h1 id="title"></h1>
+<p id="msg"></p>
+
+<p id="hint">👆 Tap the flower to make it bloom</p>
+<svg id="flower" viewBox="0 0 300 430" role="button" tabindex="0" aria-label="Sunflower, tap to bloom">
+  <g class="sway">
+    <path d="M150 180 Q140 300 150 420" stroke="#3f8f2f" stroke-width="12" fill="none" stroke-linecap="round"/>
+    <path d="M147 300 Q80 250 45 295 Q95 345 147 300Z" fill="#4caf50"/>
+    <path d="M147 340 Q215 290 255 335 Q205 385 147 340Z" fill="#43a047"/>
+    <g id="bloom">
+    <g id="petals"></g>
+    <circle cx="150" cy="140" r="55" fill="#5d3a1a"/>
+    <g id="seeds"></g>
+    </g>
+  </g>
+</svg>
+<p id="note" aria-live="polite"></p>
+<div class="row">
+  <button id="rain">🌼 Petal shower</button>
+  <button id="night">🌙 Night sky</button>
+</div>
+<p id="count">🌱 Tap an empty space to plant a sunflower</p>
+<div class="fx" id="bee">🐝</div>
+
+<div class="panel">
+  <label for="nameIn">Name</label>
+  <input id="nameIn" maxlength="40">
+  <label for="msgIn">Your message</label>
+  <textarea id="msgIn" rows="3" maxlength="300"></textarea>
+  <button id="play">▶ Play song</button>
+  <label for="spot">Or paste a Spotify song link</label>
+  <input id="spot" placeholder="https://open.spotify.com/track/...">
+  <p id="spotErr" style="color:#b00020;margin:4px 0"></p>
+  <iframe id="player" title="Spotify player" height="152" style="width:100%;border:0;border-radius:12px;display:none" allow="autoplay; encrypted-media; clipboard-write"></iframe>
+</div>
+
+<script>
+// ===== CHANGE THESE =====
+const NAME = "Jenely";
+const MESSAGE = "";
+// Paste your Spotify link between the quotes
+const SPOTIFY_LINK = "https://open.spotify.com/track/6wuASGjSmuoGXdWsBH7X4U";
+// ========================
+
+const $ = id => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+function add(parent, tag, attrs){
+  const el = document.createElementNS(NS, tag);
+  for (const k in attrs) el.setAttribute(k, attrs[k]);
+  $(parent).appendChild(el);
+}
+
+// Petals (two layers)
+[[18,0,"#f5a800",95],[18,10,"#ffd21f",88]].forEach(([n,off,color,len])=>{
+  for(let i=0;i<n;i++){
+    add("petals","ellipse",{cx:150,cy:140-len+25,rx:14,ry:40,fill:color,
+      transform:`rotate(${i*360/n+off} 150 140)`});
+  }
+});
+// Seeds
+for(let i=1;i<110;i++){
+  const a=i*2.39996, r=4.8*Math.sqrt(i);
+  add("seeds","circle",{cx:150+r*Math.cos(a),cy:140+r*Math.sin(a),r:2.4,fill:"#2e1b0b"});
+}
+
+// Name and message
+$("nameIn").value = NAME;
+$("msgIn").value = MESSAGE;
+function update(){
+  $("title").textContent = "For " + ($("nameIn").value || NAME) + " 🌻";
+  $("msg").textContent = $("msgIn").value;
+}
+$("nameIn").oninput = $("msgIn").oninput = update;
+update();
+
+// Original music-box tune: [note frequency, beats]
+const C=523.25,D=587.33,E=659.25,F=698.46,G=783.99,A=880;
+const tune=[[E,1],[G,1],[A,2],[G,1],[E,1],[D,2],[C,1],[E,1],[G,2],[E,1],[D,1],[C,2],
+            [F,1],[A,1],[G,2],[E,1],[G,1],[D,2],[E,1],[D,1],[C,4]];
+let ctx=null, timer=null;
+function playTune(){
+  let t=ctx.currentTime+0.05;
+  tune.forEach(([f,b])=>{
+    const o=ctx.createOscillator(), g=ctx.createGain();
+    o.type="triangle"; o.frequency.value=f;
+    g.gain.setValueAtTime(0.2,t);
+    g.gain.exponentialRampToValueAtTime(0.001,t+b*0.38+0.3);
+    o.connect(g).connect(ctx.destination);
+    o.start(t); o.stop(t+b*0.38+0.3);
+    t+=b*0.38;
+  });
+  timer=setTimeout(playTune,(t-ctx.currentTime+0.6)*1000);
+}
+function stopTune(){
+  clearTimeout(timer);
+  if(ctx){ctx.close(); ctx=null;}
+  $("play").textContent="▶ Play song";
+}
+$("play").onclick=()=>{
+  if(ctx) return stopTune();
+  ctx=new (window.AudioContext||window.webkitAudioContext)();
+  $("play").textContent="⏸ Stop song";
+  playTune();
+};
+// ===== Hidden notes: change these too =====
+const NOTES = ["Your smile is sunshine ☀️","You are braver than you think 💛",
+  "Someone is glad you exist 🌻","Keep growing, keep glowing ✨","Today is better with you in it 🌷"];
+
+let taps=0;
+function drop(char,x,y,dx,dy,ms){
+  const el=document.createElement("div");
+  el.className="fx"; el.textContent=char;
+  el.style.left=x+"px"; el.style.top=y+"px";
+  document.body.appendChild(el);
+  el.animate([{transform:"none",opacity:1},
+    {transform:`translate(${dx}px,${dy}px) rotate(${Math.random()*720}deg)`,opacity:0}],
+    {duration:ms,easing:"ease-out"}).onfinish=()=>el.remove();
+}
+function tapFlower(e){
+  const box=$("flower").getBoundingClientRect();
+  const x=e.clientX||box.left+box.width/2, y=e.clientY||box.top+box.height/3;
+  if(!$("flower").classList.contains("open")){
+    $("flower").classList.add("open");
+    $("hint").textContent="Tap again for a secret note 💌";
+    if(!ctx && !$("player").getAttribute("src")) $("play").click();
+  } else {
+    $("note").textContent=NOTES[taps++ % NOTES.length];
+  }
+  for(let i=0;i<10;i++) drop(["💛","✨","🌼"][i%3],x,y,(Math.random()-.5)*220,(Math.random()-.5)*220,1200);
+}
+$("flower").onclick=tapFlower;
+$("flower").onkeydown=e=>{ if(e.key==="Enter"||e.key===" "){e.preventDefault();tapFlower({});} };
+
+$("rain").onclick=()=>{
+  for(let i=0;i<40;i++) setTimeout(()=>drop(["🌻","🌼","💛"][i%3],
+    Math.random()*(innerWidth-30),0,(Math.random()-.5)*120,innerHeight*.9,3000),i*70);
+};
+$("night").onclick=()=>{
+  const on=document.body.classList.toggle("night");
+  $("night").textContent=on?"☀️ Day sky":"🌙 Night sky";
+  document.querySelectorAll(".star").forEach(s=>s.remove());
+  if(on) for(let i=0;i<40;i++){
+    const s=document.createElement("div");
+    s.className="fx star"; s.textContent="✦";
+    s.style.cssText=`left:${Math.random()*95}%;top:${Math.random()*90}%;font-size:${8+Math.random()*10}px;color:#fff8c4;z-index:-1`;
+    document.body.appendChild(s);
+    s.animate([{opacity:1},{opacity:.2},{opacity:1}],{duration:1500+Math.random()*2000,iterations:Infinity});
+  }
+};
+// Bee follows your finger or mouse
+function fly(x,y){ $("bee").style.transform=`translate(${x+10}px,${y-30}px)`; }
+addEventListener("pointermove",e=>fly(e.clientX,e.clientY));
+addEventListener("pointerdown",e=>fly(e.clientX,e.clientY));
+fly(30,120);
+
+// ===== Sunflower field =====
+function miniFlower(size){
+  let petals="";
+  for(let i=0;i<14;i++) petals+=`<ellipse cx="50" cy="22" rx="9" ry="22" fill="${i%2?"#ffd21f":"#f5a800"}" transform="rotate(${i*360/14} 50 45)"/>`;
+  const svg=document.createElementNS(NS,"svg");
+  svg.setAttribute("viewBox","0 0 100 160");
+  svg.setAttribute("class","mini");
+  svg.style.width=size+"px"; svg.style.height=size*1.6+"px";
+  svg.innerHTML=`<path d="M50 45 Q42 100 50 160" stroke="#3f8f2f" stroke-width="6" fill="none"/>
+    <path d="M47 115 Q15 90 5 115 Q25 140 47 115Z" fill="#4caf50"/>${petals}
+    <circle cx="50" cy="45" r="18" fill="#5d3a1a"/>
+    <circle cx="43" cy="42" r="2.5" fill="#fff"/><circle cx="57" cy="42" r="2.5" fill="#fff"/>
+    <path d="M42 50 Q50 58 58 50" stroke="#fff" stroke-width="2.5" fill="none" stroke-linecap="round"/>`;
+  return svg;
+}
+function sway(el){
+  el.animate([{rotate:"-5deg"},{rotate:"5deg"}],{duration:1800+Math.random()*1500,
+    iterations:Infinity,direction:"alternate",easing:"ease-in-out"});
+}
+// Three rows, back to front
+[[55,70],[75,25],[95,-25]].forEach(([size,low])=>{
+  const n=Math.ceil(innerWidth/(size*.65))+1;
+  for(let i=0;i<n;i++){
+    const f=miniFlower(size*(.85+Math.random()*.3));
+    f.style.left=(i*size*.65-30+Math.random()*15)+"px";
+    f.style.bottom=(low-Math.random()*20)+"px";
+    $("field").appendChild(f); sway(f);
+  }
+});
+let planted=0;
+addEventListener("click",e=>{
+  if(!e.isTrusted || e.target.closest("button,input,textarea,label,iframe,#flower,.panel,#cover")) return;
+  const size=45+Math.random()*30, f=miniFlower(size);
+  f.classList.add("planted");
+  f.style.left=(e.pageX-size/2)+"px"; f.style.top=(e.pageY-size*.45)+"px";
+  document.body.appendChild(f);
+  f.animate([{scale:0},{scale:1.25},{scale:1}],{duration:600});
+  sway(f);
+  $("count").textContent=`🌻 You planted ${++planted} sunflower${planted>1?"s":""} for ${$("nameIn").value||NAME}`;
+});
+
+// ===== Envelope =====
+$("coverText").textContent="A surprise for "+NAME;
+$("cover").onclick=()=>{ $("cover").remove(); $("rain").click(); };
+
+// ===== Spotify =====
+function loadSpotify(link){
+  const m=link.match(/(track|playlist|album)[\/:]([A-Za-z0-9]{22})/);
+  $("spotErr").textContent = link && !m ? "Use the full link from Share → Copy link." : "";
+  if(!m){ $("player").removeAttribute("src"); $("player").style.display="none"; return; }
+  stopTune();
+  $("player").src=`https://open.spotify.com/embed/${m[1]}/${m[2]}`;
+  $("player").style.display="block";
+}
+$("spot").onchange=e=>loadSpotify(e.target.value.trim());
+$("spot").value=SPOTIFY_LINK;
+if(SPOTIFY_LINK) loadSpotify(SPOTIFY_LINK);
+</script>
+</body>
+</html>
